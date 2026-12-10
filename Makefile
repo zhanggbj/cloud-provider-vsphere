@@ -25,7 +25,6 @@ export BRANCH_NAME ?= $(shell git rev-parse --abbrev-ref HEAD)
 TRACE ?= 0
 
 # Directories.
-TEST_DIR := test
 TOOLS_DIR := $(abspath hack/tools)
 TOOLS_BIN_DIR := $(TOOLS_DIR)/bin
 
@@ -353,20 +352,20 @@ verify-security: ## Verify code and images for vulnerabilities
 	$(MAKE) verify-container-images && R1=$$? || R1=$$?; \
 	$(MAKE) verify-govulncheck && R2=$$? || R2=$$?; \
 	if [ "$$R1" -ne "0" ] || [ "$$R2" -ne "0" ]; then \
-	  echo "Check for vulnerabilities failed! There are vulnerabilities to be fixed"; \
+	  echo "Security verification failed. See the scanner output above."; \
 		exit 1; \
 	fi
 
 .PHONY: verify-govulncheck
 $(GOVULNCHECK): # Build govulncheck.
-	GOBIN=$(TOOLS_BIN_DIR) $(GO_INSTALL) $(GOVULNCHECK_PKG) $(GOVULNCHECK_BIN) $(GOVULNCHECK_VER)
+	GOTOOLCHAIN=go$(GO_VERSION) GOBIN=$(TOOLS_BIN_DIR) $(GO_INSTALL) $(GOVULNCHECK_PKG) $(GOVULNCHECK_BIN) $(GOVULNCHECK_VER)
 
-# If there are vulnerabilities, govulncheck will exit with 3. Only check vulnerabilities and ingore
-# other failures like internal errors.
+# Use the release Go version and scan both modules. Include test packages in
+# E2E so the scanner checks code called by the test suite.
 verify-govulncheck: $(GOVULNCHECK) ## Verify code for vulnerabilities
-	$(GOVULNCHECK) ./... && R1=$$? || R1=$$?; \
-	$(GOVULNCHECK) -C "$(TEST_DIR)" ./... && R2=$$? || R2=$$?; \
-	if [ "$$R1" -eq "3" ] || [ "$$R2" -eq "3" ]; then \
+	GOTOOLCHAIN=go$(GO_VERSION) $(GOVULNCHECK) ./... && R1=$$? || R1=$$?; \
+	GOTOOLCHAIN=go$(GO_VERSION) $(GOVULNCHECK) -C "$(E2E_DIR)" -test ./... && R2=$$? || R2=$$?; \
+	if [ "$$R1" -ne "0" ] || [ "$$R2" -ne "0" ]; then \
 		exit 1; \
 	fi
 
